@@ -53,4 +53,12 @@ build-web:
 check-web:
     npx tsc --noEmit
 
+[working-directory: 'frontend']
+tauri-dev:
+    npm run tauri:dev
+
+[working-directory: 'frontend']
+tauri-build:
+    npm run tauri:build
+
 up: db-up install migrate
