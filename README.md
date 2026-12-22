@@ -9,7 +9,7 @@
 | Каталог    | Что это                                                              | Стек                                            |
 |------------|----------------------------------------------------------------------|-------------------------------------------------|
 | `backend/` | API банка - DDD: domain (по агрегатам) / application / infrastructure / presentation | Python 3.13, FastAPI, SQLAlchemy 2.0 (async), Alembic, PostgreSQL |
-| `frontend/`| Лендинг + кабинет - слоистая: app → sections / pages → ui / lib      | Next.js 15 (App Router), TypeScript, Tailwind CSS v4, AOS |
+| `frontend/`| Лендинг + кабинет - слоистая: app → sections / pages → ui / lib      | Next.js 15 (App Router, static export), TypeScript, Tailwind CSS v4, AOS; десктоп-обёртка - Tauri 2 |
 
 Конвенции кода и правила для агентов/разработчиков:
 
@@ -25,24 +25,26 @@
 
 ## Быстрый старт
 
-Нужен Docker.
+Нужен Docker (db + api) и Node.js (frontend).
 
 ```bash
-docker compose up -d --build   # db + api + web, миграции применяются при старте api
+docker compose up -d --build   # db + api, миграции применяются при старте api
 ```
 
-- Лендинг и кабинет: http://localhost:3000
 - Swagger API: http://localhost:8000/docs
+- Лендинг и кабинет - desktop-приложение (Tauri): `npm install` в `frontend/`, затем `npm run tauri:dev`
 
 Локальная разработка без Docker - через `just` ([justfile](justfile)):
 
 ```bash
-just up        # PostgreSQL + venv + зависимости + миграции
-just api       # терминал 1: API на http://localhost:8000 (docs: /docs)
-just web       # терминал 2: лендинг на http://localhost:3000
+just up         # PostgreSQL + venv + зависимости + миграции
+just api        # терминал 1: API на http://localhost:8000 (docs: /docs)
+just tauri-dev  # терминал 2: desktop-приложение (next dev :3000 + окно Tauri)
 ```
 
-Разовые команды: `just db-up`, `just migrate`, `just revision "init"`, `just test`, `just lint`, `just build-web`, `just check-web`.
+Разовые команды: `just db-up`, `just migrate`, `just revision "init"`, `just test`, `just lint`, `just build-web`, `just check-web`, `just tauri-build`.
+
+> Веб-режим никуда не делся: `just web` поднимет next dev на http://localhost:3000 как раньше.
 
 ### Переменные окружения
 
@@ -68,11 +70,12 @@ just web       # терминал 2: лендинг на http://localhost:3000
 
 ## Инфраструктура
 
-`compose.yaml` в корне поднимает всё сразу:
+`compose.yaml` в корне поднимает инфраструктуру:
 
 - `db` - PostgreSQL 16 (порт 5432, база/юзер/пароль по умолчанию `nq_bank` - только для локальной разработки; для staging/prod значения задаются через `.env`);
-- `api` - backend (FastAPI + uvicorn, при старте применяет `alembic upgrade head`);
-- `web` - frontend (Next.js dev-сервер, `NEXT_PUBLIC_API_BASE_URL=http://localhost:8000`).
+- `api` - backend (FastAPI + uvicorn, при старте применяет `alembic upgrade head`).
+
+Frontend в compose не входит: это desktop-приложение на Tauri 2 (`frontend/src-tauri`). Прод-сборка Next.js - статический экспорт в `out/`, Tauri раздаёт его из webview и обращается к API на `http://localhost:8000` (CORS бэкенда разрешает origin `http://tauri.localhost`).
 
 ## Git
 

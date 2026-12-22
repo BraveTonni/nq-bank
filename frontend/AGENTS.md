@@ -6,10 +6,11 @@
 
 | Область       | Технология                                           |
 |---------------|------------------------------------------------------|
-| Фреймворк     | Next.js 15 (App Router), React 19                    |
+| Фреймворк     | Next.js 15 (App Router, static export), React 19     |
 | Язык          | TypeScript, `strict: true`                           |
 | Стили         | Tailwind CSS v4 (@theme-токены)                      |
 | Анимации      | AOS (Animate On Scroll), пакет `aos`                 |
+| Десктоп       | Tauri 2 (`src-tauri/`: Rust-крейт `nq-bank`, окно webview) |
 | Проверки      | `npx tsc --noEmit`, `npm run build` (eslint пока не подключён) |
 
 ## Архитектура - слоистая
@@ -25,6 +26,7 @@ app/ (маршруты)  →  sections/pages  →  ui + hooks  →  lib
 - `components/ui/` - примитивы (Container, Button/ButtonLink) без запросов и без знаний о секциях.
 - `lib/` - api.ts (единственная точка запросов), format.ts (деньги/номера), content.ts (тексты).
 - `types/` - контракты API бэкенда (синхронизируем с OpenAPI http://localhost:8000/docs).
+- `src-tauri/` - Tauri 2: `tauri.conf.json` (devUrl :3000, frontendDist `../out`), Rust-крейт. Прод-режим - static export `out/` из webview, origin `http://tauri.localhost`; API-вызовы идут на `http://localhost:8000`, поэтому CORS бэкенда должен пускать этот origin.
 
 ```
 frontend/
@@ -83,14 +85,16 @@ frontend/
 ### Команды
 
 ```bash
-just web        # next dev на http://localhost:3000
+just web        # next dev на http://localhost:3000 (веб-режим)
 just check-web  # tsc --noEmit
-just build-web  # production-сборка
+just build-web  # production-сборка (static export в out/)
+just tauri-dev  # desktop-приложение: next dev + окно Tauri
+just tauri-build # NSIS-установщик (npm run tauri:build)
 ```
 
 ## Definition of Done
 
-1. `just check-web` и `just build-web` - зелёные.
+1. `just check-web` и `just build-web` - зелёные; при изменениях `src-tauri/` (Rust, конфиг, иконки) - ещё и `npm run tauri:build`.
 2. Проверено в светлой и тёмной теме, на мобильной ширине и на десктопе.
 3. Новые цвета/шрифты - через токены, не хардкодом.
 4. Коммит: `feat(frontend): ...` / `fix(frontend): ...`.
