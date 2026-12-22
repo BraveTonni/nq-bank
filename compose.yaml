@@ -1,4 +1,6 @@
-# Локальная инфраструктура nq-bank: PostgreSQL + backend API + frontend.
+# Инфраструктура nq-bank: PostgreSQL + backend API.
+# Frontend - desktop-приложение на Tauri (frontend/src-tauri), в compose не входит:
+# запросы к API оно делает напрямую на localhost:8000.
 services:
   db:
     image: postgres:16-alpine
@@ -34,23 +36,6 @@ services:
       db:
         condition: service_healthy
 
-  web:
-    build: ./frontend
-    container_name: nq-bank-web
-    restart: unless-stopped
-    environment:
-      # запросы к API делает браузер пользователя (страницы login/dashboard - клиентские)
-      NEXT_PUBLIC_API_BASE_URL: http://localhost:8000
-      WATCHPACK_POLLING: "true"
-    ports:
-      - "3000:3000"
-    volumes:
-      - ./frontend:/app
-      - web_node_modules:/app/node_modules
-    depends_on:
-      - api
-
 volumes:
   pgdata:
   api_venv:
-  web_node_modules:
