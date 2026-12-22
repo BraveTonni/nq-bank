@@ -9,8 +9,10 @@ export function Header() {
   return (
     <header className="sticky top-0 z-40 border-b border-zinc-200 bg-white/80 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/80">
       <Container className="flex h-16 items-center justify-between gap-6">
-        <Link href="/" className="text-lg font-bold tracking-tight text-brand-600 dark:text-brand-400">
-          nq-bank
+        <Link href="/" className="flex items-center gap-2">
+          {/* векторный svg не прогоняем через next/image-оптимизатор - резкость и так идеальная */}
+          <img src="/logo-mark.svg" alt="Логотип nq-bank" width={32} height={32} className="h-8 w-8" />
+          <span className="text-lg font-bold tracking-tight text-brand-600 dark:text-brand-400">nq-bank</span>
         </Link>
         <nav className="hidden items-center gap-6 text-sm text-zinc-600 md:flex dark:text-zinc-300">
           {NAV_LINKS.map((link) => (

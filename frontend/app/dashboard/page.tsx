@@ -111,8 +111,9 @@ export default function DashboardPage() {
     <div className="min-h-screen">
       <header className="border-b border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900/50">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-          <Link href="/" className="text-lg font-bold tracking-tight text-brand-600 dark:text-brand-400">
-            nq-bank
+          <Link href="/" className="flex items-center gap-2">
+            <img src="/logo-mark.svg" alt="Логотип nq-bank" width={32} height={32} className="h-8 w-8" />
+            <span className="text-lg font-bold tracking-tight text-brand-600 dark:text-brand-400">nq-bank</span>
           </Link>
           <div className="flex items-center gap-3">
             <ThemeToggle />

@@ -48,8 +48,9 @@ export default function LoginPage() {
         <ThemeToggle />
       </div>
       <div className="w-full max-w-md" data-aos="fade-up">
-        <Link href="/" className="mb-8 block text-center text-2xl font-bold tracking-tight text-brand-600 dark:text-brand-400">
-          nq-bank
+        <Link href="/" className="mb-8 flex flex-col items-center gap-2">
+          <img src="/logo-mark.svg" alt="Логотип nq-bank" width={48} height={48} className="h-12 w-12" />
+          <span className="text-2xl font-bold tracking-tight text-brand-600 dark:text-brand-400">nq-bank</span>
         </Link>
         <div className="rounded-2xl border border-zinc-200 bg-white p-8 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
           <div className="mb-6 grid grid-cols-2 gap-1 rounded-xl bg-zinc-100 p-1 dark:bg-zinc-800">
