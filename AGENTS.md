@@ -1,30 +1,47 @@
-# AGENTS.md — nq-bank (монорепо)
+# AGENTS.md - nq-bank (монорепо)
 
-Монорепо банка nq-bank. Продуктовый скоуп: **счета и карты**.
-Инвестиции, вклады, кредиты — вне скоупа, без явного указания не реализовывать.
+Монорепо банка nq-bank. Продуктовый скоуп: счета и карты.
+Инвестиции, вклады, кредиты - вне скоупа, без явного указания не реализовывать.
+
+## Общие правила для агентов
+
+- Комментарии и докстринги не пишем "для красоты": только там, где нужно объяснить, **почему** реализовано так, а не иначе.
+- Типографика во всех текстах (код, доки, UI): дефис `-`; длинное тире `—` не используем.
+- Форматирование и сортировка импортов - инструментами (`just lint`, `just check-web`), не руками.
 
 ## Структура
 
 | Каталог     | Что это                        | Конвенции               |
 |-------------|--------------------------------|-------------------------|
 | `backend/`  | API банка, DDD-архитектура     | [backend/AGENTS.md](backend/AGENTS.md) |
-| `frontend/` | лендинг, слоистая архитектура  | [frontend/AGENTS.md](frontend/AGENTS.md) |
+| `frontend/` | лендинг + кабинет, слоистая    | [frontend/AGENTS.md](frontend/AGENTS.md) |
 
-Перед работой в подкаталоге прочитай его AGENTS.md — он главный для этого слоя.
+Перед работой в подкаталоге прочитай его AGENTS.md - он главный для этого слоя.
+
+## Команды (justfile)
+
+```bash
+just up        # db + venv + зависимости + миграции (первичный запуск)
+just api       # uvicorn на :8000
+just web       # next dev на :3000
+just test      # pytest backend
+just lint      # ruff + mypy backend
+just check-web # tsc --noEmit frontend
+```
 
 ## Инфраструктура
 
-- `compose.yaml` в корне — локальная инфраструктура (PostgreSQL 16 и сервисы по мере появления).
-- Данные Postgres живут в named volume `pgdata`.
+- `compose.yaml` в корне поднимает всё: `db` (PostgreSQL 16), `api` (backend, миграции при старте) и `web` (frontend). Полный запуск: `docker compose up -d --build`.
+- Dockerfile'ы: `backend/Dockerfile`, `frontend/Dockerfile`; исходники монтируются volume'ами, зависимости - внутри образа (анон-волюмы для `.venv` и `node_modules`).
 
 ## Git
 
-- Основная ветка — `main`, работа через feature-ветки `feat/<тема>`.
+- Основная ветка `main`, feature-ветки `feat/<тема>`.
 - Conventional Commits, scope = часть монорепо: `feat(backend):`, `feat(frontend):`, `fix(...)`, `docs`, `chore`, `infra`.
-- Не смешивать изменения бэкенда и фронтенда в одном коммите (кроме `chore` на уровне репо).
-- Push в `main` — только из проверенного состояния (тесты/сборка зелёные).
+- Не смешивать изменения бэкенда и фронтенда в одном коммите (кроме `chore` уровня репо).
+- Push в `main` - только из проверенного состояния (тесты/сборка зелёные).
 
 ## Стек вкратце
 
-- **Backend**: Python 3.12+, FastAPI (async), SQLAlchemy 2.0, Alembic, PostgreSQL. DDD: `domain → application ← infrastructure`, `presentation` сверху.
-- **Frontend**: Next.js 15 (App Router), TypeScript strict, Tailwind CSS v4, AOS. Слои: `app/ → sections → ui + hooks → lib`.
+- **Backend**: Python 3.13, FastAPI (async), SQLAlchemy 2.0, Alembic, PostgreSQL. DDD: домен сгруппирован по агрегатам (`domain/account/`, `domain/card/`, `domain/client/`, `domain/transaction/`, `domain/shared/`).
+- **Frontend**: Next.js 15 (App Router), TypeScript strict, Tailwind CSS v4, AOS. Слои: `app/ → sections → ui + hooks → lib`. Темы: light по умолчанию, dark через класс `.dark`.
