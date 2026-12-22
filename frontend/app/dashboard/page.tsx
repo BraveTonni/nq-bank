@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { BankCardVisual } from "@/components/ui/BankCardVisual";
+import { Modal } from "@/components/ui/Modal";
 import { api, ApiError, clearToken } from "@/lib/api";
 import { formatAccountNumber, formatExpiry, formatMoney, parseAmountToMinor } from "@/lib/format";
 import type { Account, Card, CardIssued } from "@/types/api";
@@ -14,6 +16,7 @@ export default function DashboardPage() {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [cards, setCards] = useState<Record<string, Card[]>>({});
   const [issued, setIssued] = useState<CardIssued | null>(null);
+  const [selectedCard, setSelectedCard] = useState<{ card: Card; currency: string } | null>(null);
   const [currency, setCurrency] = useState("RUB");
   const [depositAmounts, setDepositAmounts] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -158,6 +161,32 @@ export default function DashboardPage() {
           </div>
         )}
 
+        {selectedCard && (
+          <Modal title="Данные карты" onClose={() => setSelectedCard(null)}>
+            <BankCardVisual
+              size="lg"
+              maskedNumber={selectedCard.card.masked_number}
+              expiry={formatExpiry(selectedCard.card.expiry_month, selectedCard.card.expiry_year)}
+              token={selectedCard.card.token}
+              holderName={selectedCard.card.holder_name}
+            />
+            <dl className="mt-5 space-y-2.5 text-sm">
+              <Detail label="Статус" value={selectedCard.card.status} />
+              <Detail label="Держатель" value={selectedCard.card.holder_name} />
+              <Detail
+                label="Срок действия"
+                value={formatExpiry(selectedCard.card.expiry_month, selectedCard.card.expiry_year)}
+              />
+              <Detail label="Номер" value={selectedCard.card.masked_number} mono />
+              <Detail label="Токен" value={selectedCard.card.token} mono small />
+              <Detail label="Валюта счёта" value={selectedCard.currency} />
+            </dl>
+            <p className="mt-4 text-xs text-zinc-500 dark:text-zinc-400">
+              Полный номер и CVV показываются только при выпуске и не хранятся в банке.
+            </p>
+          </Modal>
+        )}
+
         <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
           <h1 className="text-2xl font-bold tracking-tight">Мои счета</h1>
           <div className="flex items-center gap-2">
@@ -209,12 +238,19 @@ export default function DashboardPage() {
 
                 <div className="flex flex-wrap gap-2">
                   {(cards[account.id] ?? []).map((card) => (
-                    <span
+                    <button
                       key={card.id}
-                      className="rounded-lg border border-zinc-200 px-2.5 py-1 text-xs dark:border-zinc-700"
+                      type="button"
+                      onClick={() => setSelectedCard({ card, currency: account.currency })}
+                      aria-label={`Карта ${card.masked_number}, открыть детали`}
+                      className="rounded-xl transition-transform hover:scale-[1.04] focus-visible:outline-2 focus-visible:outline-brand-600"
                     >
-                      {card.masked_number} · {formatExpiry(card.expiry_month, card.expiry_year)}
-                    </span>
+                      <BankCardVisual
+                        maskedNumber={card.masked_number}
+                        expiry={formatExpiry(card.expiry_month, card.expiry_year)}
+                        token={card.token}
+                      />
+                    </button>
                   ))}
                 </div>
 
@@ -251,6 +287,19 @@ export default function DashboardPage() {
           </div>
         )}
       </main>
+    </div>
+  );
+}
+
+function Detail({ label, value, mono, small }: { label: string; value: string; mono?: boolean; small?: boolean }) {
+  return (
+    <div className="flex items-center justify-between gap-4 border-b border-zinc-100 pb-2 dark:border-zinc-800">
+      <dt className="text-zinc-500 dark:text-zinc-400">{label}</dt>
+      <dd
+        className={`${mono ? "font-mono" : ""} ${small ? "text-xs" : "font-medium"} text-right break-all text-zinc-900 dark:text-zinc-100`}
+      >
+        {value}
+      </dd>
     </div>
   );
 }
