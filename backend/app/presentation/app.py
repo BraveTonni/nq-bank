@@ -12,7 +12,14 @@ def create_app() -> FastAPI:
     application = FastAPI(title=settings.app_name, version="0.1.0")
     application.add_middleware(
         CORSMiddleware,
-        allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+        # tauri.localhost/tauri://localhost - origin webview десктоп-приложения в прод-сборке,
+        # localhost:3000 - next dev (веб-режим и dev-режим Tauri)
+        allow_origins=[
+            "http://localhost:3000",
+            "http://127.0.0.1:3000",
+            "http://tauri.localhost",
+            "tauri://localhost",
+        ],
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
