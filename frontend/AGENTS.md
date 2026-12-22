@@ -1,94 +1,96 @@
-# AGENTS.md — Frontend (nq-bank)
+# AGENTS.md - Frontend (nq-bank)
 
-Лендинг банка nq-bank. Конвенции для агентов и разработчиков.
-Перед началом работы прочитай этот файл целиком и следуй ему.
+Лендинг и кабинет nq-bank. Перед началом работы прочитай файл целиком и следуй ему.
 
 ## Стек
 
-| Область       | Технология                                          |
-|---------------|-----------------------------------------------------|
-| Фреймворк     | Next.js 15 (App Router), React 19                   |
-| Язык          | TypeScript, `strict: true`                          |
-| Стили         | Tailwind CSS v4                                     |
-| Анимации      | AOS — Animate On Scroll (пакет `aos`, `@types/aos`) |
-| Качество кода | eslint (next/core-web-vitals), prettier             |
+| Область       | Технология                                           |
+|---------------|------------------------------------------------------|
+| Фреймворк     | Next.js 15 (App Router), React 19                    |
+| Язык          | TypeScript, `strict: true`                           |
+| Стили         | Tailwind CSS v4 (@theme-токены)                      |
+| Анимации      | AOS (Animate On Scroll), пакет `aos`                 |
+| Проверки      | `npx tsc --noEmit`, `npm run build` (eslint пока не подключён) |
 
-## Архитектура — слоистая
+## Архитектура - слоистая
 
-Зависимости направлены сверху вниз; снизу вверх и «через слой» не ходим:
+Зависимости сверху вниз; снизу вверх и через слой не ходим:
 
 ```
-app/ (маршруты)  →  components/sections  →  components/ui + hooks  →  lib
+app/ (маршруты)  →  sections/pages  →  ui + hooks  →  lib
 ```
 
-- **`app/`** — слой маршрутов: композиция секций + метаданные. Бизнес-логики и вёрстки секций здесь нет.
-- **`components/sections/`** — секции лендинга: Hero, Features, Cards, Accounts, FAQ, Footer…
-- **`components/ui/`** — презентационные примитивы: Button, Container, SectionTitle, Logo… Без запросов к API и без знаний о секциях.
-- **`hooks/`** — переиспользуемые хуки.
-- **`lib/`** — логика: API-клиент, форматтеры (денег, дат), константы, контент лендинга.
-- **`types/`** — типы, включая контракты API бэкенда (синхронизируем вручную с OpenAPI-схемой FastAPI).
-
-### Структура каталогов
+- `app/` - маршруты: композиция секций и клиентские страницы (login, dashboard).
+- `components/sections/` - секции лендинга (Header, Hero, Features, CardsSection, AccountsSection, Faq, Footer).
+- `components/ui/` - примитивы (Container, Button/ButtonLink) без запросов и без знаний о секциях.
+- `lib/` - api.ts (единственная точка запросов), format.ts (деньги/номера), content.ts (тексты).
+- `types/` - контракты API бэкенда (синхронизируем с OpenAPI http://localhost:8000/docs).
 
 ```
 frontend/
 ├── app/
-│   ├── layout.tsx          # корневой layout: шрифты, AosProvider, metadata
+│   ├── layout.tsx          # metadata, inline-скрипт анти-FOUC, ThemeProvider > AosProvider
 │   ├── page.tsx            # лендинг = композиция секций
-│   └── globals.css         # Tailwind + @theme — токены дизайн-системы
+│   ├── login/page.tsx      # вход/регистрация ('use client')
+│   ├── dashboard/page.tsx  # кабинет: счета, карты, пополнение ('use client')
+│   └── globals.css         # Tailwind v4: @custom-variant dark + @theme токены
 ├── components/
-│   ├── ui/                 # Button, Container, SectionTitle, ...
-│   ├── sections/           # Hero, Features, Cards, Accounts, FAQ, Footer
-│   └── AosProvider.tsx     # единственная инициализация AOS ('use client')
-├── hooks/                  # useScrolled, useMediaQuery, ...
-├── lib/
-│   ├── api.ts              # единственная точка запросов к бэку
-│   ├── format.ts           # форматтеры денег/дат
-│   ├── constants.ts        # ссылки, контакты, конфиг AOS
-│   └── content.ts          # тексты лендинга
-├── types/
-│   └── api.ts              # контракты API бэкенда
-├── public/                 # изображения, иконки
-└── next.config.ts
+│   ├── ThemeProvider.tsx   # контекст темы (light по умолчанию)
+│   ├── ThemeToggle.tsx     # переключатель темы
+│   ├── AosProvider.tsx     # единственная инициализация AOS
+│   ├── ui/                 # Container, Button
+│   └── sections/           # секции лендинга
+├── lib/                    # api.ts, format.ts, content.ts
+├── types/                  # api.ts - контракты бэкенда
+└── public/
 ```
+
+## Темы (light/dark)
+
+- По умолчанию всегда **светлая**.
+- Dark через класс `.dark` на `<html>`: в `globals.css` объявлен `@custom-variant dark (&:where(.dark, .dark *))`.
+- `ThemeProvider`: чтение `localStorage["nq-theme"]` после монтирования, запись при переключении; по умолчанию light.
+- Анти-FOUC: инлайн-скрипт в `layout.tsx` ставит класс до первой отрисовки.
+- Переключатель - `ThemeToggle`; на сервере рендерится светлая версия, расхождение гасится `suppressHydrationWarning` на `<html>`.
+- Цвета тёмной темы подбираются классами `dark:*` поверх тех же токенов - новых палитр не заводить.
 
 ## Конвенции
 
 ### React / Next.js
-- По умолчанию — серверные компоненты. `'use client'` только там, где есть интерактивность, хуки или инициализация AOS.
-- AOS инициализируется **ровно один раз** — в `components/AosProvider.tsx` (`AOS.init()` на mount, `AOS.refresh()` после монтирования контента). В секциях `AOS.init` не вызывать.
-- Анимации появления — декларативно через `data-aos="fade-up"` и т.п. на секциях/элементах, не императивным JS.
-- Уважаем `prefers-reduced-motion`: AOS с `disable` по media query.
-- Метаданные — через Metadata API в `layout.tsx` / `page.tsx`, руками `<head>` не собирать.
-- Изображения — `next/image`; шрифты — `next/font` (переменная шрифта → CSS-переменная → токен Tailwind).
-- Списки — по стабильному `key` (id из данных, не индекс массива).
+- Серверные компоненты по умолчанию; `'use client'` только для интерактивности (login, dashboard, ThemeToggle, AosProvider).
+- AOS инициализируется ровно один раз в `AosProvider` (динамический import, `once: true`, disable по `prefers-reduced-motion`). В секциях - только декларативные `data-aos` атрибуты.
+- Метаданные - через Metadata API в `layout.tsx`/`page.tsx`.
+- Шрифты - системный стек через `--font-sans` токен (next/font не подключён сознательно: без сетевой зависимости на сборке).
+- Списки - стабильный `key` из данных.
 
 ### Стили
-- Только Tailwind-классы. Inline `style` — исключение для реально динамических значений, с комментарием.
-- Цвета/радиусы/шрифты — только дизайн-токены из `@theme` в `globals.css` (`brand-*`, `surface-*`, `font-*`). Новый цвет = новая запись в токенах, а не hex в классах.
-- Mobile-first: базовые стили — мобильные, `sm:` / `md:` / `lg:` — расширения под большие экраны.
-- Переиспользуемая обёртка контента — `components/ui/Container.tsx`; секции не задают max-width сами.
-- Интерактивные элементы — с явными `hover:`/`focus-visible:` состояниями и доступными `aria`-атрибутами.
+- Только Tailwind-классы; inline `style` - исключение с обоснованием.
+- Брендовые цвета - токены `--color-brand-*` из `@theme`; поверхности - палитра zinc. Hex в классах не пишем.
+- Mobile-first: базовые стили мобильные, `sm:/md:/lg:` - расширения.
+- Ширина контента - через `components/ui/Container.tsx`, секции сами max-width не задают.
+- Интерактивные элементы - `hover:`/`focus-visible:` состояния и aria-атрибуты.
 
 ### Код
-- Компоненты — `PascalCase.tsx`, один компонент — один файл. Хуки — `useXxx.ts`. Остальные модули `lib/` и `types/` — `camelCase.ts`.
-- Props — `type XxxProps = { ... }` рядом с компонентом; типы не «any», `strict` проходит без подавлений.
-- Тексты лендинга — в `lib/content.ts` (или константах секции), не размазывать строки по JSX.
-- Запросы к бэку — только через `lib/api.ts` с базовым URL из `NEXT_PUBLIC_API_BASE_URL`. `fetch` напрямую в компонентах запрещён.
-- Деньги на фронте — только отображение: через форматтер из `lib/format.ts` (на входе минорные единицы + валюта — как хранит бэкенд). Никакой денежной арифметики на фронте.
-- Относительные импорты — `@/components/...` (алиас `@` → корень проекта).
+- Компоненты `PascalCase.tsx` (один файл - один компонент); модули `lib/`, `types/` - `camelCase.ts`.
+- Комментарии - только чтобы объяснить "почему", очевидное не описываем.
+- Тексты лендинга - в `lib/content.ts`, не размазываем строки по JSX.
+- Запросы к бэку - только через `lib/api.ts` (`NEXT_PUBLIC_API_BASE_URL`, по умолчанию http://localhost:8000); fetch в компонентах запрещён. Ошибки - `ApiError` (status, code, message).
+- Токен - `localStorage["nq-token"]` (saveToken/clearToken); 401 в кабинете = очистка и redirect на /login.
+- Деньги - только отображение: `formatMoney(minor, currency)` из `lib/format.ts` (вход в минорных единицах, как хранит бэкенд). Денежной арифметики на фронте нет.
+- Путь/алиас: `@/` → корень frontend.
+- Типографика текстов: дефис `-`, длинное тире `—` не используем.
 
-### Команды разработчика
+### Команды
+
 ```bash
-npm run dev         # запуск: http://localhost:3000
-npm run lint        # eslint
-npm run build       # production-сборка — обязательна перед пушем
-npx tsc --noEmit    # проверка типов
+just web        # next dev на http://localhost:3000
+just check-web  # tsc --noEmit
+just build-web  # production-сборка
 ```
 
-## Definition of Done для задачи
+## Definition of Done
 
-1. `lint`, `tsc --noEmit`, `build` — зелёные.
-2. Проверено на мобильной ширине и на десктопе.
-3. Новые цвета/шрифты — через токены, не хардкодом.
-4. Коммит по Conventional Commits: `feat(frontend): ...` / `fix(frontend): ...`.
+1. `just check-web` и `just build-web` - зелёные.
+2. Проверено в светлой и тёмной теме, на мобильной ширине и на десктопе.
+3. Новые цвета/шрифты - через токены, не хардкодом.
+4. Коммит: `feat(frontend): ...` / `fix(frontend): ...`.
