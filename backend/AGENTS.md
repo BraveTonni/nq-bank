@@ -1,153 +1,155 @@
-# AGENTS.md — Backend (nq-bank)
+# AGENTS.md - Backend (nq-bank)
 
-Конвенции бэкенда nq-bank. Цель — чтобы любой агент или разработчик писал код единообразно.
-Перед началом работы прочитай этот файл целиком и следуй ему.
+Конвенции бэкенда nq-bank. Перед началом работы прочитай файл целиком и следуй ему.
 
 ## Стек
 
-| Область        | Технология                                        |
-|----------------|---------------------------------------------------|
-| Язык           | Python 3.12+                                      |
-| Фреймворк      | FastAPI (полностью async)                         |
-| ORM            | SQLAlchemy 2.0 (async), драйвер asyncpg           |
-| Миграции       | Alembic                                           |
-| Валидация      | Pydantic v2, pydantic-settings                    |
-| БД             | PostgreSQL 16 (поднимается через `compose.yaml` в корне монорепо) |
-| Тесты          | pytest + pytest-asyncio, httpx (ASGI-клиент)      |
-| Качество кода  | ruff (lint + format), mypy (strict)               |
+| Область        | Технология                                                          |
+|----------------|----------------------------------------------------------------------|
+| Язык           | Python 3.13                                                          |
+| Фреймворк      | FastAPI (полностью async)                                            |
+| ORM            | SQLAlchemy 2.0 (async), драйвер asyncpg                              |
+| Миграции       | Alembic                                                              |
+| Валидация      | Pydantic v2 (email), pydantic-settings                               |
+| БД             | PostgreSQL 16 (compose.yaml в корне монорепо)                        |
+| Тесты          | pytest + pytest-asyncio, httpx                                       |
+| Качество кода  | ruff (lint + format), spacify (вертикальный ритм), mypy (strict)     |
 
-## Архитектура — DDD
+## Архитектура - DDD
 
-Слоистая архитектура с dependency rule: зависимости направлены **строго внутрь, к домену**.
+Слоистая архитектура с dependency rule: зависимости направлены строго внутрь, к домену.
 
 ```
 presentation  →  application  →  domain  ←  infrastructure
 ```
 
-- **domain** — ядро. Не зависит ни от чего: ни от FastAPI, ни от SQLAlchemy, ни от других слоёв. Никаких импортов `fastapi`, `sqlalchemy`, `pydantic` в домене.
-- **application** — сценарии использования (use cases). Знает только про домен и свои интерфейсы (UoW).
-- **infrastructure** — реализации: SQLAlchemy-модели, репозитории, конфиг, внешний мир. Реализует интерфейсы из `domain`.
-- **presentation** — HTTP-слой FastAPI: роутеры, схемы, DI. Вызывает use cases, ничего не знает про БД.
+- **domain** - ядро: не знает ни FastAPI, ни SQLAlchemy, ни pydantic.
+- **application** - use cases: знает только домен и свои интерфейсы (UoW, PasswordHasher, TokenIssuer - Protocol в `application/interfaces.py`).
+- **infrastructure** - реализации: SQLAlchemy-модели, репозитории, JWT, хеширование, конфиг.
+- **presentation** - HTTP: тонкие роутеры, pydantic-схемы, DI через Depends, маппинг доменных исключений в HTTP.
 
-### Структура каталогов
+### Группировка домена по агрегатам
+
+Домен сгруппирован по агрегатам, а не по типам артефактов: всё про агрегат живёт вместе,
+value objects - рядом со своим агрегатом; `shared/` - только то, что нужно нескольким агрегатам.
 
 ```
 backend/
 ├── app/
 │   ├── domain/
-│   │   ├── entities/          # агрегаты и сущности: Client, Account, Card, Transaction
-│   │   ├── value_objects/     # Money, Currency, AccountNumber, CardMask, ...
-│   │   ├── repositories/      # интерфейсы репозиториев (ABC / Protocol)
-│   │   ├── services/          # доменные сервисы (логика между агрегатами)
-│   │   ├── events/            # доменные события
-│   │   └── exceptions.py      # доменные исключения: InsufficientFunds, AccountBlocked, ...
+│   │   ├── account/         # entity.py (Account, AccountStatus), number.py (AccountNumber + генерация), repository.py (ABC)
+│   │   ├── card/            # entity.py (Card, CardStatus), number.py (CardNumber: маска/pretty), repository.py
+│   │   ├── client/          # entity.py (Client), repository.py
+│   │   ├── transaction/     # entity.py (Transaction, TransactionType), repository.py
+│   │   ├── shared/          # money.py (Money), currency.py (Currency), luhn.py
+│   │   ├── services/        # card_issuer.py (CardIssuer: выпуск, полный номер только в CardDraft), account_number_generator.py
+│   │   └── exceptions.py    # доменные исключения (code + message)
 │   ├── application/
-│   │   ├── use_cases/         # один сценарий = один класс: OpenAccount, IssueCard, TransferMoney
-│   │   ├── dto/               # DTO — данные между слоями
-│   │   └── uow.py             # Unit of Work — интерфейс
+│   │   ├── use_cases/       # один сценарий = один класс: register_client, authenticate_client, open_account, deposit_money, transfer_money, issue_card, ...
+│   │   ├── dto.py           # DTO между слоями (из простых типов)
+│   │   ├── interfaces.py    # Protocol: PasswordHasher, TokenIssuer
+│   │   └── uow.py           # UnitOfWork (ABC): репозитории + commit/rollback
 │   ├── infrastructure/
-│   │   ├── database/          # engine, sessionmaker
-│   │   ├── models/            # SQLAlchemy-модели. Только здесь!
-│   │   ├── repositories/      # реализации доменных интерфейсов
-│   │   ├── uow.py             # SQLAlchemy-реализация UoW
-│   │   └── config.py          # настройки через pydantic-settings (.env)
+│   │   ├── database/        # engine, session factory, get_session
+│   │   ├── models/          # SQLAlchemy-модели. Только здесь! from_entity/to_entity/sync_from_entity
+│   │   ├── repositories/    # реализации ABC домена
+│   │   ├── security/        # Pbkdf2PasswordHasher, JwtTokenService
+│   │   ├── config.py        # pydantic-settings (.env)
+│   │   └── uow.py           # SqlAlchemyUnitOfWork
 │   ├── presentation/
-│   │   ├── api/               # роутеры: v1/accounts.py, v1/cards.py, ...
-│   │   ├── schemas/           # Pydantic-схемы запросов/ответов
-│   │   ├── dependencies.py    # DI через FastAPI Depends
-│   │   └── error_handlers.py  # доменные исключения → HTTP-ответы
-│   └── main.py                # фабрика create_app()
-├── alembic/                   # миграции
+│   │   ├── app.py           # create_app(): сборка приложения (CORS, роутеры, ошибки, /healthz)
+│   │   ├── api/             # роутеры: auth.py, accounts.py, cards.py, transactions.py
+│   │   ├── schemas/         # pydantic-схемы запросов/ответов
+│   │   ├── dependencies/    # DI: db.py (uow), auth.py (hasher/tokens/client_id), __init__.py (re-export)
+│   │   └── errors/          # mapping.py (DomainError → статус/код/детали), handlers.py (регистрация в FastAPI)
+│   └── main.py              # точка входа: только app = create_app()
+├── alembic/                 # env.py async + versions
 ├── tests/
-│   ├── unit/                  # домен и use cases, без БД (репозитории — in-memory фейки)
-│   └── integration/           # API + БД
+│   ├── unit/                # домен без БД
+│   └── integration/
 ├── alembic.ini
-└── pyproject.toml             # зависимости и конфиги ruff / mypy / pytest
+├── pyproject.toml           # deps + ruff + mypy strict + pytest
+└── .env.example
 ```
 
 ## Доменная модель (скоуп)
 
-Продукт — **только счета и карты**. Инвестиции, вклады, кредиты — вне скоупа:
-не создавать для них сущности, use cases и API без явного указания.
+Только счета и карты. Инвестиции, вклады, кредиты - вне скоупа.
 
-Агрегаты:
+| Агрегат       | Суть                                                            |
+|---------------|------------------------------------------------------------------|
+| Client        | клиент банка: email (уникальный, нормализуется), пароль (хеш)    |
+| Account       | счёт: валюта RUB/USD/EUR, баланс, номер с контрольным разрядом Луна |
+| Card          | карта счёта: маска PAN + токен; полный PAN/CVV не хранятся       |
+| Transaction   | операция: deposit / withdrawal / transfer_in / transfer_out      |
 
-| Агрегат       | Суть                                              |
-|---------------|---------------------------------------------------|
-| **Client**    | клиент банка (пользователь)                       |
-| **Account**   | счёт: принадлежит клиенту, имеет валюту и баланс  |
-| **Card**      | карта: привязана к счёту                          |
-| **Transaction** | операция по счёту: пополнение, списание, перевод |
+Инварианты (нарушение - доменное исключение из `domain/exceptions.py`, не HTTP):
 
-Инварианты (нарушение → доменное исключение, не HTTP-ошибка):
-
-- баланс не уходит в минус;
-- операции — только по активному счёту и активной карте;
-- валюты списания и зачисления согласуются в доменном сервисе (простая конвертация по курсу, без внешних API на старте);
-- списание и зачисление пары «списание-зачисление» — всегда одна транзакция БД.
+- баланс не уходит в минус (`InsufficientFunds`);
+- операции только по активному счёту (`AccountNotActive`);
+- валюты операций совпадают с валютой счёта, переводы - в одной валюте (`CurrencyMismatch`);
+- перевод самому себе запрещён (`SameAccountTransfer`);
+- счёт можно закрыть только с нулевым балансом.
 
 ## Ключевые правила
 
 ### Деньги
-- Хранить **только в минорных единицах** (копейки/центы) — `BIGINT`. Никаких `Float` и `Numeric` для денег.
-- Валюта — код ISO 4217 (3 буквы: `RUB`, `USD`, `EUR`).
-- В коде сумма — только value object `Money(amount_minor: int, currency: Currency)`. Арифметика — методами VO, «сырые» числа не гуляют по слоям.
+- Только минорные единицы (копейки), `BIGINT` в БД. Никаких float.
+- Валюта - ISO 4217, поддерживаются RUB/USD/EUR (`shared/currency.py`).
+- В коде сумма - только `Money(amount_minor, Currency)`; арифметика методами VO.
 
-### Карты и чувствительные данные
-- Полный PAN **никогда** не хранится и не возвращается API. Только маска (`**** 1234`) и внутренний токен.
-- CVV/CVC и срок действия карты — не хранятся вообще.
-- Персональные данные клиента — минимум необходимого.
+### Карты
+- Полный PAN и CVV не хранятся: `CardIssuer.issue()` возвращает `CardDraft` (полный номер + CVV) один раз - use case отдаёт их в ответе выпуска, дальше в БД живут только маска `**** 1234`, токен (uuid4.hex) и срок действия.
+- CVV не возвращается никакими эндпоинтами, кроме ответа на выпуск.
 
 ### Границы слоёв
-- SQLAlchemy-модели не покидают `infrastructure`. Наружу — DTO (`application`) и Pydantic-схемы (`presentation`).
-- Интерфейс репозитория — в `domain/repositories`, реализация — в `infrastructure/repositories`.
-- Роутеры тонкие: распарсить запрос → вызвать use case → вернуть схему. Бизнес-логики в роутерах нет.
-- Баланс меняется **только методами агрегата** (`account.withdraw(...)`, `account.deposit(...)`), не прямым присваиванием.
-- Новая зависимость слоя — всегда вопрос «внутрь ли она смотрит?»; наружу смотрящих зависимостей не добавлять.
+- SQLAlchemy-модели не покидают `infrastructure`: наружу DTO (`application`) и схемы (`presentation`).
+- Интерфейс репозитория - ABC в `domain/<aggregate>/repository.py`, реализация - `SqlAlchemy*Repository` в `infrastructure/repositories/`.
+- Баланс меняется только методами агрегата (`account.deposit/withdraw`); после мутации use case вызывает `accounts.update(entity)` перед commit.
+- Роутер тонкий: схема → use case → `ModelResponse.model_validate(asdict(dto))`.
+- Владение ресурсом проверяется в use case: чужой счёт = `EntityNotFound` (не раскрываем существование).
 
-### Транзакционность и идемпотентность
-- Use case = одна бизнес-транзакция через Unit of Work (`async with uow:`).
-- Переводы идемпотентны: use case принимает `idempotency_key`, повтор с тем же ключом не создаёт вторую операцию, а возвращает первую.
+### Идемпотентность и транзакции
+- Use case = одна бизнес-транзакция: `await uow.commit()` в конце, откат при исключении - через lifespan/сессию FastAPI.
+- Переводы: `idempotency_key` (8-64 символа) уникален в БД (`uq_transactions_idempotency_key`); повтор с тем же ключом возвращает исходную операцию.
 
 ### Стиль кода
-- Полные type hints везде; `mypy` strict проходит без подавлений (кроме оправданных, с комментарием `# type: ignore[код]` + почему).
-- Всё I/O — async. Синхронные вызовы в request path запрещены.
-- Именование: файлы и функции — `snake_case`, классы — `PascalCase`, константы — `UPPER_SNAKE_CASE`.
-- Одна сущность / один use case — один файл.
-- Docstring у доменных сущностей, VO и use cases: что делает, какие инварианты, какие исключения бросает.
-- Форматирование и сортировка импортов — только ruff (`ruff format`, `ruff check --fix`).
+- Каждому классу - короткий докстринг: что он делает. Комментарии в коде - только чтобы объяснить, почему реализовано так, а не иначе; очевидное не описываем.
+- Один файл - одна ответственность: точка входа содержит только точку входа, DI - только DI, маппинг ошибок - только маппинг. Логика не смешивается в одном модуле.
+- Вертикальный ритм (пустые строки между логическими блоками) форматирует spacify - руками не расставлять.
+- Полные type hints, mypy strict без подавлений (редкие - с комментарием-обоснованием).
+- Всё I/O - async. Файлы и функции `snake_case`, классы `PascalCase`, константы `UPPER_SNAKE_CASE`.
+- Одна сущность/сценарий - один файл. Форматирование - только ruff.
 
 ### API
-- Префикс `/api/v1`, ресурсы во множественном числе: `/api/v1/clients`, `/api/v1/accounts`, `/api/v1/cards`, `/api/v1/transactions`.
-- Единый формат ошибки: `{"code": "...", "message": "...", "details": {...}}`.
-- Доменные исключения мапятся в HTTP через обработчики в `error_handlers.py`, а не try/except в роутерах.
-- HTTP-статусы по семантике (404, 409, 422…), не «всё подряд 400».
+- Префикс `/api/v1`; ресурсы во множественном числе; карты вложены в счёт (`/accounts/{account_id}/cards`).
+- Единый формат ошибки: `{"code": "...", "message": "...", "details": {...}}` - маппинг в `error_handlers.py`: 401 invalid_credentials, 402 insufficient_funds, 404 entity_not_found, 409 already_exists / not_active, 422 value/validation.
+- JWT Bearer: `Authorization: Bearer <token>`, sub = client_id.
 
 ### БД
-- Изменение схемы — только через Alembic: `alembic revision --autogenerate`, затем ревизия проверяется глазами до применения.
-- Таблицы — `snake_case`, множественное число: `clients`, `accounts`, `cards`, `transactions`.
-- PK — UUID. У счетов и карт — отдельные бизнес-номера (уникальные, с контрольным разрядом).
-- Все таблицы: `created_at` / `updated_at` в UTC, `timestamptz`.
-- Именование объектов схемы: `ix_<table>_<col>`, `uq_<table>_<cols>`, `fk_<table>_<ref>`, `ck_<table>_<rule>`.
+- Схема меняется только миграциями: `just revision "message"` → ревизия глазами → `just migrate`.
+- Таблицы `snake_case` во множественном числе: clients, accounts, cards, transactions.
+- PK - UUID; констрейнты/индексы именуем: `uq_<table>_<cols>`, `fk_<table>_<ref>`, `ix_<table>_<col>`.
+- `created_at`/`updated_at` в UTC (`timestamptz`, server_default now()).
 
 ### Тесты
-- Файлы: `tests/unit/domain/test_account.py`, `tests/unit/application/test_transfer_money.py` и т.п.; функции — `test_<поведение>()`.
-- Инварианты домена и VO — обязательно покрыты юнит-тестами.
-- Use cases тестируются с in-memory фейковыми репозиториями — быстро и без БД.
-- Интеграционные — на реальном Postgres из compose (тестовая БД), API — через httpx ASGI-клиент.
+- `tests/unit/` - домен и VO без БД; `tests/integration/` - API + Postgres (httpx ASGI).
+- Инварианты домена и VO обязательно покрыты юнит-тестами.
 
-### Команды разработчика
+### Команды
+
 ```bash
-ruff format . && ruff check --fix .   # формат и линт
-mypy app                              # типы
-pytest                                # тесты
-alembic upgrade head                  # миграции
-uvicorn app.main:app --reload         # запуск, docs: http://localhost:8000/docs
+just install      # venv + pip install -e ".[dev]"
+just api          # uvicorn app.main:app --reload --port 8000
+just migrate      # alembic upgrade head
+just revision "msg"  # автогенерация миграции
+just test         # pytest
+just lint         # ruff check --fix + ruff format + spacify + mypy app
 ```
 
-## Definition of Done для задачи
+## Definition of Done
 
-1. ruff, mypy, pytest — зелёные.
-2. Изменения схемы — миграцией, не руками.
-3. Новая логика — тесты на домен/use case.
-4. Коммит по Conventional Commits: `feat(backend): ...` / `fix(backend): ...`.
+1. `just lint` и `just test` - зелёные.
+2. Изменения схемы - миграцией, не руками.
+3. Новая логика - тесты на домен/use case.
+4. Коммит: `feat(backend): ...` / `fix(backend): ...`.
