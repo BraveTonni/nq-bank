@@ -20,6 +20,10 @@ out/
 npm-debug.log*
 .eslintcache
 
+# --- Rust / Tauri (frontend desktop) ---
+frontend/src-tauri/target/
+frontend/src-tauri/gen/
+
 # --- Env и секреты ---
 .env
 .env.*
